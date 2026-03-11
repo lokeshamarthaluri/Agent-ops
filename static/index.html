@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI-Ops Monitor Dashboard</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0f172a;
+            color: #f8fafc;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+
+        .card {
+            background: #1e293b;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.5);
+            border: 1px solid #334155;
+            width: 100%;
+            max-width: 500px;
+            text-align: center;
+        }
+
+        h2 {
+            margin-top: 0;
+            color: #38bdf8;
+            font-weight: 500;
+            margin-bottom: 1.5rem;
+        }
+
+        input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 10px 14px;
+            margin-bottom: 1rem;
+            border: 1px solid #475569;
+            background: #0f172a;
+            color: white;
+            border-radius: 6px;
+            outline: none;
+        }
+
+        input:focus {
+            border-color: #38bdf8;
+            box-shadow: 0 0 0 1px #38bdf8;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            font-weight: bold;
+            font-size: 1rem;
+            color: #fff;
+            background: #0284c7;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background: #0369a1;
+        }
+
+        button:disabled {
+            background: #475569;
+            cursor: not-allowed;
+        }
+
+        .status {
+            margin-top: 1.5rem;
+            padding: 12px;
+            border-radius: 6px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 1rem;
+        }
+
+        .status.disconnected {
+            background: #3f3f46;
+            color: #d4d4d8;
+        }
+
+        .status.connected {
+            background: #14532d;
+            color: #4ade80;
+        }
+
+        .status.error {
+            background: #7f1d1d;
+            color: #fca5a5;
+        }
+
+        .indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            display: inline-block;
+            background: currentColor;
+        }
+
+        .status.connected .indicator {
+            box-shadow: 0 0 8px currentColor;
+            animation: pulse 2s infinite;
+        }
+
+        /* Log Panel Styles */
+        .logs-panel {
+            background: #020617;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 1rem;
+            text-align: left;
+            height: 200px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 0.85rem;
+            color: #a1a1aa;
+            display: none;
+            margin-top: 1rem;
+        }
+
+        .logs-panel.visible {
+            display: block;
+        }
+
+        .logs-title {
+            font-size: 0.9rem;
+            color: #cbd5e1;
+            margin-top: 0;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #334155;
+            padding-bottom: 5px;
+        }
+
+        .log-entry {
+            margin-bottom: 4px;
+            line-height: 1.4;
+            word-break: break-all;
+        }
+
+        .log-entry:last-child {
+            margin-bottom: 0;
+        }
+
+        @keyframes pulse {
+            0% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.5;
+            }
+
+            100% {
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <div class="card">
+        <h2>AI-Ops Monitor</h2>
+        <form id="connectForm">
+            <input type="url" id="n8n_url" placeholder="n8n Instance URL (e.g. http://localhost:5678)" required>
+            <input type="password" id="api_key" placeholder="n8n API Key" required>
+            <button type="submit" id="connectBtn">Connect Instance</button>
+            <button type="button" id="disconnectBtn"
+                style="display: none; background: #b91c1c; margin-top: 10px;">Disconnect Session</button>
+        </form>
+
+        <div id="statusBox" class="status disconnected">
+            <span class="indicator"></span>
+            <span id="statusText">Disconnected</span>
+        </div>
+
+        <div id="logsPanel" class="logs-panel">
+            <h4 class="logs-title">Recent Activity</h4>
+            <div id="logsContainer"></div>
+        </div>
+    </div>
+
+    <script>
+        const btn = document.getElementById('connectBtn');
+        const box = document.getElementById('statusBox');
+        const text = document.getElementById('statusText');
+        const logsPanel = document.getElementById('logsPanel');
+        const logsContainer = document.getElementById('logsContainer');
+
+        // Fetch logs continuously
+        async function fetchLogs() {
+            try {
+                const res = await fetch('/logs');
+                const data = await res.json();
+
+                if (data.logs && data.logs.length > 0) {
+                    logsContainer.innerHTML = data.logs.map(log => `<div class="log-entry">${log}</div>`).join('');
+                    logsPanel.scrollTop = logsPanel.scrollHeight; // Auto-scroll to bottom
+                }
+            } catch (err) {
+                // Ignore silent background log fetching errors
+            }
+        }
+
+        // Check active status on load
+        async function fetchStatus() {
+            try {
+                const res = await fetch('/status');
+                const data = await res.json();
+                if (data.monitoring) {
+                    box.className = 'status connected';
+                    text.innerText = 'Monitoring Active';
+                    btn.disabled = true;
+                    btn.innerText = 'Connected';
+                    logsPanel.classList.add('visible');
+                    document.getElementById('disconnectBtn').style.display = 'block';
+                    fetchLogs();
+                } else {
+                    box.className = 'status disconnected';
+                    text.innerText = 'Disconnected';
+                    btn.disabled = false;
+                    btn.innerText = 'Connect Instance';
+                    document.getElementById('disconnectBtn').style.display = 'none';
+                }
+            } catch (err) {
+                console.error("Status check failed");
+            }
+        }
+
+        fetchStatus();
+        setInterval(fetchStatus, 5000); // Check status every 5 seconds
+        setInterval(fetchLogs, 5000);   // Fetch logs every 5 seconds
+
+        document.getElementById('connectForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            btn.disabled = true;
+            btn.innerText = 'Connecting...';
+
+            const n8n_url = document.getElementById('n8n_url').value;
+            const api_key = document.getElementById('api_key').value;
+
+            try {
+                const res = await fetch('/connect', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ n8n_url, api_key })
+                });
+
+                const data = await res.json();
+
+                if (data.connected && data.monitoring) {
+                    box.className = 'status connected';
+                    text.innerText = 'Monitoring Active';
+                    btn.innerText = 'Connected';
+                    logsPanel.classList.add('visible');
+                    document.getElementById('disconnectBtn').style.display = 'block';
+                    fetchLogs();
+                } else {
+                    box.className = 'status error';
+                    text.innerText = data.error || 'Connection Failed';
+                    btn.disabled = false;
+                    btn.innerText = 'Connect Instance';
+                    logsPanel.classList.remove('visible');
+                }
+            } catch (err) {
+                box.className = 'status error';
+                text.innerText = 'Server Error';
+                btn.disabled = false;
+                btn.innerText = 'Connect Instance';
+                logsPanel.classList.remove('visible');
+            }
+        });
+
+        document.getElementById('disconnectBtn').addEventListener('click', async () => {
+            const discBtn = document.getElementById('disconnectBtn');
+            discBtn.innerText = 'Disconnecting...';
+            discBtn.disabled = true;
+            try {
+                await fetch('/disconnect', { method: 'POST' });
+                box.className = 'status disconnected';
+                text.innerText = 'Disconnected';
+                btn.disabled = false;
+                btn.innerText = 'Connect Instance';
+                discBtn.style.display = 'none';
+                discBtn.innerText = 'Disconnect Session';
+                discBtn.disabled = false;
+            } catch (err) {
+                console.error("Disconnect failed");
+                discBtn.innerText = 'Disconnect Session';
+                discBtn.disabled = false;
+            }
+        });
+    </script>
+</body>
+
+</html>
