@@ -1,11 +1,14 @@
 """
 Configuration for the n8n Workflow Execution Monitor.
 
-All settings are loaded from environment variables with sensible defaults.
+Settings are loaded from environment variables and an optional local .env file.
+Never commit the .env file or real credentials.
 """
 
 import os
+from dotenv import load_dotenv
 
+load_dotenv()
 
 # Base URL of the n8n instance (no trailing slash)
 N8N_BASE_URL = os.getenv("N8N_BASE_URL", "http://localhost:5678")
