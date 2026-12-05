@@ -4,3 +4,4 @@ langchain-groq
 pydantic
 fastapi
 uvicorn
+python-dotenv
